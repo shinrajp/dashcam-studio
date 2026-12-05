@@ -690,7 +690,7 @@
             if (i < 0 || i >= S.live.pts.length) continue;
             const [sx, sy] = G.toScreen(f2, S.live.pts[i], S.live.pts[i + 1]);
             if (Math.hypot(sx - e.clientX, sy - e.clientY) <= R) {
-              S.live.dragIdx = i;
+              S.live.dragIdx = i; S.live.dragFrom = { x: e.clientX, y: e.clientY, moved: false };   // (it moves once the pointer does; a tap is a tap)
               return;
             }
           }
@@ -704,6 +704,7 @@
       if (id !== e.pointerId) return;
       if (S.live && S.live.dragIdx != null) {
         e.stopPropagation(); e.preventDefault();
+        const df = S.live.dragFrom; if (df && !df.moved) { if (Math.hypot(e.clientX - df.x, e.clientY - df.y) < 5) return; df.moved = true; }
         const f = G.screenFit(cam) || S.live.f, [u, v] = G.toRaw(f, e.clientX, e.clientY);
         S.live.pts[S.live.dragIdx] = u; S.live.pts[S.live.dragIdx + 1] = v;
         S.live.last = [u, v];
@@ -743,13 +744,23 @@
       if (id !== e.pointerId) return;
       e.stopPropagation(); id = null;
       try { cv.releasePointerCapture(e.pointerId); } catch (_) {}
-      if (S.live && S.live.dragIdx != null) { S.live.dragIdx = null; kick(); return; }
+      if (S.live && S.live.dragIdx != null) {
+        const i = S.live.dragIdx, df = S.live.dragFrom, pts = S.live.pts; S.live.dragIdx = null; S.live.dragFrom = null;
+        if (df && !df.moved && e.type !== "pointercancel" && S.drawing) {
+          // a tap on a point: the first one closes the shape; the last one tapped twice finishes it
+          const now = Date.now(), dbl = now - (S.live.lastTap || 0) < 400 && i === pts.length - 2; S.live.lastTap = now;
+          const first = i === 0 || (Math.abs(pts[i] - pts[0]) < 1e-6 && Math.abs(pts[i + 1] - pts[1]) < 1e-6);
+          if (pts.length >= 6 && (first || dbl)) { finishShape(cam, S.live); return; }
+        }
+        kick(); return;
+      }
       if (pend) {   // a tap
         const wasFreeTap = pend.freeTap;
         pend = null; hot(cam, false);
         if (e.type === "pointercancel") return;
         // freehand: tap adds a point (non-continuous); double-tap or close to start completes
         if (S.drawing && S.shape === "free" && (wasFreeTap || S.cam === cam)) {
+          const fresh = !S.live;   // (this tap starts the shape: its point is already the first one)
           if (!S.live) begin(e.clientX, e.clientY);
           if (!S.live) return;
           const f = G.screenFit(cam) || S.live.f, [u, v] = G.toRaw(f, e.clientX, e.clientY);
@@ -765,7 +776,7 @@
             return;
           }
           // always add the point; nearLast only skips if it's truly the same spot and we already have points
-          if (pts.length < 4000 && !(nearLast && pts.length > 2)) { if (!S.live.strokes) S.live.strokes = [0]; S.live.strokes.push(pts.length); pts.push(u, v); S.live.redo = []; }
+          if (!fresh && pts.length < 4000 && !(nearLast && pts.length > 2)) { if (!S.live.strokes) S.live.strokes = [0]; S.live.strokes.push(pts.length); pts.push(u, v); S.live.redo = []; }
           S.live.last = [u, v];
           msg("Tap to add points. Double-tap or tap near the start to finish.");
           UI.sync(); kick();
@@ -2138,7 +2149,7 @@
     for (const c of Object.keys(picks)) hot(c, false);
     syncPicks([]);
     hidePanelForDrawing();
-    msg(camName(cam) + ": " + (S.shape === "free" ? "tap to add points, or drag. Double-tap or tap near the start to finish." : "drag on the picture to draw a box."));
+    msg(camName(cam) + ": " + (S.tool === "points" ? "click point by point round it. Click the first point, double-click or press Done to close." : S.shape === "free" ? "drag round it in one stroke (or tap points; tap the first point to close)." : "drag on the picture to draw a box."));
     UI.sync(); kick();
     setTimeout(() => { if (S.drawing && S.cam === cam && !G.screenFit(cam)) msg("The camera picture isn't showing yet. Play or seek the video, then press Draw mark again.", true); }, 600);
   }
@@ -2221,7 +2232,8 @@
       '<button type="button" class="btn small cr-chip cr-objchip" id="crBarObj" hidden aria-haspopup="listbox" title="Which object the next mark shows: pick one to give it the same object number on this camera"></button>' +
       '<span class="cr-bar-btns">' +
       '<span class="seg cr-tseg" id="crBarShape" role="group" aria-label="Shape">' + tb("crBarBox", "rect", "Box", " cr-sv").replace("<button", '<button data-v="rect" aria-pressed="true"') + tb("crBarCircle", "circle", "Circle", " cr-sv").replace("<button", '<button data-v="circle" aria-pressed="false"') +
-        tb("crBarFree", "free", "Freehand", " cr-sv").replace("<button", '<button data-v="free" aria-pressed="false" title="Freehand: drag round it in one stroke (it closes when you let go), or tap point by point and tap the first point to close"') + "</span>" +
+        tb("crBarFree", "free", "Freehand", " cr-sv").replace("<button", '<button data-v="free" aria-pressed="false" title="Freehand: drag round it in one stroke (it closes when you let go)"') +
+        tb("crBarPts", "outline", "Points", " cr-sv").replace("<button", '<button data-v="points" aria-pressed="false" title="Points: click point by point round it; click the first point, double-click or press Done to close"') + "</span>" +
       '<span class="seg cr-tseg" id="crBarMode" role="group" aria-label="How to hide">' + tb("crBarBlur", "blur", "Blur", " cr-sv").replace("<button", '<button data-v="blur" aria-pressed="true"') + tb("crBarRemove", "remove", "Black", " cr-sv").replace("<button", '<button data-v="remove" aria-pressed="false"') + tb("crBarMark", "mark", "Highlight", " cr-sv").replace("<button", '<button data-v="mark" aria-pressed="false"') + "</span>" +
       tb("crBarUndo", "undo", "Undo (" + mod + "Z)", " ghost cr-io").replace('<span class="t">Undo (' + mod + "Z)", '<span class="t">Undo') +
       tb("crBarRedo", "redo", "Redo (" + (mac ? "⇧⌘Z" : "Ctrl+Shift+Z") + ")", " ghost cr-io").replace(/<span class="t">Redo[^<]*/, '<span class="t">Redo') +
@@ -2274,8 +2286,10 @@
   };
   UI.setShape = (v) => {
     if (S.move) return;
-    S.tool = v === "outline" ? "free" : ["rect", "circle", "free"].includes(v) ? v : "rect";   // (Outline and Freehand are one tool: a stroke or points)
-    S.shape = S.tool === "outline" || S.tool === "free" ? "free" : "rect";   // (the drawing code knows two gestures: a drag box, and a point / stroke outline)
+    // Points: click point by point, the shape stays open until you click the first point, double-click or press Done (also "outline", its old
+    // name). Freehand: one stroke round it, closed when you let go. Both are outlines to the drawing code (S.shape "free").
+    S.tool = v === "outline" ? "points" : ["rect", "circle", "free", "points"].includes(v) ? v : "rect";
+    S.shape = S.tool === "points" || S.tool === "free" ? "free" : "rect";
     if (!S.editId && S.draft) { S.draft = null; S.undone = null; if (S.cam) S.drawing = true; }   // a new tool: draw the shape again with it
     if (S.drawing) UI.draw();
     UI.sync();
@@ -2677,7 +2691,8 @@
       '<div class="cr-f cr-row"><span>Shape</span><div class="seg cr-seg" id="crShape" role="group" aria-label="Shape">' +
         '<button type="button" data-v="rect" aria-pressed="true" title="Box: drag a box">' + ico("rect") + "<span>Box</span></button>" +
         '<button type="button" data-v="circle" aria-pressed="false" title="Circle: drag round it">' + ico("circle") + "<span>Circle</span></button>" +
-        '<button type="button" data-v="free" aria-pressed="false" title="Freehand: drag round it in one stroke, or tap point by point and tap the first point to close">' + ico("free") + "<span>Freehand</span></button></div></div>" +
+        '<button type="button" data-v="free" aria-pressed="false" title="Freehand: drag round it in one stroke (it closes when you let go)">' + ico("free") + "<span>Freehand</span></button>" +
+        '<button type="button" data-v="points" aria-pressed="false" title="Points: click point by point round it; click the first point, double-click or press Done to close">' + ico("outline") + "<span>Points</span></button></div></div>" +
       '<div class="cr-f cr-row"><span>Style</span><div class="seg cr-seg" id="crMode" role="group" aria-label="Style">' +
         '<button type="button" data-v="blur" aria-pressed="true" title="Blur: a strong blur, the text can\'t be read">' + ico("blur") + "<span>Blur</span></button>" +
         '<button type="button" data-v="remove" aria-pressed="false" title="Black: a solid black shape">' + ico("remove") + "<span>Black</span></button>" +
