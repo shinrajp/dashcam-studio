@@ -15,15 +15,28 @@
     const d = T.focus ? T.focus.dims() : { cols: 3, rows: 2 };
     const aspect = (d.cols * tile.w) / (d.rows * tile.h);
     const cs = getComputedStyle(vp);
-    const W0 = vp.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = vp.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const W0 = vp.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H0 = vp.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let barH = 0;
+    try { barH = T.focus && T.focus.barDockH ? T.focus.barDockH() : 0; } catch (e) { barH = 0; }
+    const H = barH ? Math.max(80, H0 - barH) : H0;
     let dockW = 0;
     if (T.overlays && T.overlays.dockWidth) dockW = T.overlays.dockWidth(H, W0);
     if (dockW) dockW += 12;
     const W = Math.max(160, W0 - dockW);
     let w = W, h = W / aspect;
-    if (h > H) { h = H; w = H * aspect; }
+    // Portrait multi-camera grid: never shrink tiles to fit the height. Each tile is (width - gaps)/2 at the
+    // native camera aspect; if the rows don't fit above the controls, the viewport scrolls (controls stay put).
+    let scroll = false;
+    try { scroll = !!(T.focus && T.focus.portrait && T.focus.portrait() && !T.focus.cam && d.cols > 1 && h > H + 1); } catch (e) { scroll = false; }
+    if (!scroll && h > H) { h = H; w = H * aspect; }
+    document.body.classList.toggle("portrait-scroll", scroll);
+    if (!scroll && vp.scrollTop) vp.scrollTop = 0;
     stage.style.width = Math.floor(w) + "px";
     stage.style.height = Math.floor(h) + "px";
+    // camera bar docked beside the video: shift the stage so the strip has its own room (never over a camera)
+    const below = document.body.classList.contains("bar-below");
+    stage.style.marginTop = barH && !below ? barH + "px" : "";
+    stage.style.marginBottom = barH && below ? barH + "px" : "";
     T.emit("layout");
   };
 
@@ -166,18 +179,43 @@
   function busy(on, text) { $("busy").hidden = !on; if (text) $("busyText").textContent = text; }
   U.busy = busy;
 
+  const fmtEta = (s) => (s == null ? "" : s < 90 ? `about ${Math.max(5, Math.round(s / 5) * 5)} s left` : `about ${Math.round(s / 60)} min left`);
+  /** One plain line for the busy overlay while clips are decrypted (also used by the key dialogs). */
+  U.decryptLine = (i) => {
+    if (!i || !i.total) return "";
+    const pct = i.totalBytes ? Math.min(99, Math.floor((i.bytes / i.totalBytes) * 100)) : 0;
+    return `Decrypting file ${Math.min(i.total, i.done + 1)} of ${i.total} · ${pct}%${i.mbps > 0.05 ? ` · ${i.mbps.toFixed(i.mbps < 10 ? 1 : 0)} MB/s` : ""}${fmtEta(i.eta) ? " · " + fmtEta(i.eta) : ""}`;
+  };
+  T.on("decrypt", (i) => { if (i && !i.finished && !$("busy").hidden) $("busyText").textContent = U.decryptLine(i); });
+  // keeps "Reading…" honest: if nothing moves for 20 s the overlay says so instead of looking frozen
+  let lastMove = 0, stallTimer = 0;
+  const moved = () => { lastMove = performance.now(); };
+  T.on("decrypt", moved);
+  function watchStall(on) {
+    clearInterval(stallTimer);
+    if (!on) return;
+    moved();
+    stallTimer = setInterval(() => {
+      if ($("busy").hidden) { clearInterval(stallTimer); return; }
+      if (performance.now() - lastMove > 20000) $("busyText").textContent = "Still working… this phone is slow at reading these files. If nothing changes in a minute, reload the page and add fewer files.";
+    }, 5000);
+  }
+
   U.ingest = async (list) => {
     if (!list.length) return;
     busy(true, `Reading ${list.length} file${list.length === 1 ? "" : "s"}…`);
+    watchStall(true);
     let r;
-    try { r = await T.library.ingest(list, (n) => { $("busyText").textContent = `Indexing… ${n}`; }); }
-    finally { busy(false); }
-    if (!T.library.events.length) { T.toast("No Tesla camera files found there. Choose the TeslaCam folder (or its SavedClips / SentryClips / RecentClips).", "err", 6000); return; }
+    try { r = await T.library.ingest(list, (n, total) => { moved(); $("busyText").textContent = `Reading files… ${n} of ${total}`; }); }
+    catch (e) { console.warn("ingest failed", e); T.toast("Could not read these files: " + String((e && e.message) || e).slice(0, 160), "err", 8000); return; }
+    finally { watchStall(false); busy(false); }
+    const bad = r && r.unreadable ? `${r.unreadable} file${r.unreadable === 1 ? "" : "s"} could not be read: ${String(r.firstReason || "").slice(0, 140)}` : "";
+    if (!T.library.events.length) { T.toast(bad || "No Tesla camera files found there. Choose the TeslaCam folder (or its SavedClips / SentryClips / RecentClips).", "err", bad ? 9000 : 6000); return; }
     const keep = U.current && T.library.events.find((e) => e.id === U.current.id);
     const playable = T.library.events.find((e) => e.locked < e.fileCount) || T.library.events[0];
     await U.activate(keep || playable, keep ? P().time : 0);
     const n = T.library.events.length;
-    T.toast(`${n} event${n === 1 ? "" : "s"} found${T.library.lockedCount() ? ` · ${T.library.lockedCount()} encrypted file(s) — click Unlock with Tesla` : ""}`, "ok");
+    T.toast(`${n} event${n === 1 ? "" : "s"} found${T.library.lockedCount() ? ` · ${T.library.lockedCount()} encrypted file(s) — click Unlock with Tesla` : ""}${bad ? " · " + bad : ""}`, bad ? "err" : "ok", bad ? 9000 : undefined);
   };
 
   // ── timeline: its own full-width row (like the Grid Player's multi-trim bar). Upper band = scrub (Self-Driving,
@@ -186,7 +224,7 @@
   const view = { z: 1, v0: 0 };
   const MAX_TL_Z = 40;
   const isCoarse = () => !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
-  const laneOn = () => !!(T.prefs.advanced && P().ev);
+  const laneOn = () => !!(T.prefs.advanced && P().ev) && !document.body.classList.contains("mb-slim");   // phones: no lane in the slim bar (js/mobile-bar.js)
   function span() { const d = P().duration() || 0; return d / view.z; }
   function clampView() {
     const d = P().duration() || 0;
@@ -230,14 +268,15 @@
     ctx.clearRect(0, 0, w, h);
     clampView();
     const g = geom(h), top = g.top, bh = g.bh;
-    T.draw.rr(ctx, 0, top, w, bh, 7); ctx.fillStyle = "#1c2028"; ctx.fill();
-    if (g.laneH) { T.draw.rr(ctx, 0, g.laneTop, w, g.laneH, 7); ctx.fillStyle = "#12151b"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1; ctx.stroke(); }
+    const RT = Math.max(0, Math.min(12, bh / 2)), RL = 12;   // ui-glass-3: capsule-shaped bands (look only: the geometry and hit areas are unchanged)
+    T.draw.rr(ctx, 0, top, w, bh, RT); ctx.fillStyle = "#1c2028"; ctx.fill();
+    if (g.laneH) { T.draw.rr(ctx, 0, g.laneTop, w, g.laneH, RL); ctx.fillStyle = "#12151b"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1; ctx.stroke(); }
     if (!ev || !ev.duration) return;
     const sp = span(), v0 = view.v0;
     const X = (t) => ((t - v0) / sp) * w;
     const tl = $("timeline");
     tl.setAttribute("aria-valuemax", ev.duration.toFixed(1)); tl.setAttribute("aria-valuenow", P().time.toFixed(1));
-    ctx.save(); T.draw.rr(ctx, 0, top, w, bh, 7); ctx.clip();
+    ctx.save(); T.draw.rr(ctx, 0, top, w, bh, RT); ctx.clip();
     // self-driving / autosteer bands + speed sparkline from parsed telemetry
     const tel = T.telemetry;
     let vmax = 1;
@@ -282,12 +321,12 @@
     // section lane: labelled blocks with wide edge handles
     if (g.laneH) {
       const ly = g.laneTop + 3, lh = g.laneH - 6;
-      ctx.save(); T.draw.rr(ctx, 0, g.laneTop, w, g.laneH, 7); ctx.clip();
+      ctx.save(); T.draw.rr(ctx, 0, g.laneTop, w, g.laneH, RL); ctx.clip();
       if (!secs.length) T.draw.text(ctx, isCoarse() ? "Sections: tap + to add one at the playhead" : "Sections: press + (or A) to add one at the playhead, then drag its edges", w / 2, g.laneTop + g.laneH / 2 + 0.5, 11, "rgba(255,255,255,0.32)", "center", 600);
       secs.forEach((sg, i) => {
         const col = SEG_COLORS[i % SEG_COLORS.length], x0 = X(sg.start), x1 = X(sg.end), sel = sg.id === U.selSeg;
         if (x1 < -10 || x0 > w + 10) return;
-        T.draw.rr(ctx, x0, ly, Math.max(2, x1 - x0), lh, 6); ctx.fillStyle = col + (sel ? "f2" : "b8"); ctx.fill();
+        T.draw.rr(ctx, x0, ly, Math.max(2, x1 - x0), lh, 9); ctx.fillStyle = col + (sel ? "f2" : "b8"); ctx.fill();
         if (sel) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
         const len = sg.end - sg.start, bwid = x1 - x0;
         const lab = bwid > 110 ? `S${i + 1} · ${T.fmtTime(len, true)}` : bwid > 34 ? `S${i + 1}` : "";
@@ -299,7 +338,7 @@
         for (const x of [x0, x1]) {
           if (x < -8 || x > w + 8) continue;
           const hw = sel ? 8 : 6;
-          T.draw.rr(ctx, x - hw / 2, g.laneTop + 1, hw, g.laneH - 2, 3);
+          T.draw.rr(ctx, x - hw / 2, g.laneTop + 1, hw, g.laneH - 2, hw / 2);
           ctx.fillStyle = sel ? "#fff" : "rgba(255,255,255,0.78)"; ctx.fill();
           ctx.fillStyle = "rgba(0,0,0,0.45)";
           const cy = g.laneTop + g.laneH / 2;
@@ -330,9 +369,9 @@
     if (x >= -6 && x <= w + 6) {
       ctx.fillStyle = "#fff";
       ctx.fillRect(x - 1, 2, 2, h - 4);
-      const kw = isCoarse() ? 14 : 12, kh = Math.min(bh, isCoarse() ? 20 : 16);
+      const kw = isCoarse() ? 14 : 12, kh = Math.max(4, Math.min(bh, isCoarse() ? 20 : 16));   // (never a negative knob on a squeezed timeline)
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 4;
-      T.draw.rr(ctx, x - kw / 2, top + (bh - kh) / 2, kw, kh, 4); ctx.fill(); ctx.restore();
+      T.draw.rr(ctx, x - kw / 2, top + (bh - kh) / 2, kw, kh, kw / 2); ctx.fill(); ctx.restore();
       ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(x - 0.5, top + (bh - kh) / 2 + 4, 1, kh - 8);
     }
   };
@@ -627,7 +666,7 @@
 
   // ── quick toggles + settings drawer ──
   function syncChips() {
-    document.querySelectorAll("#chips .chip").forEach((c) => c.classList.toggle("on", !!T.prefs.show[c.dataset.show]));
+    document.querySelectorAll("#chips .chip[data-show]").forEach((c) => c.classList.toggle("on", !!T.prefs.show[c.dataset.show]));
   }
   function toggleShow(k) { T.setPref("show." + k, !T.prefs.show[k]); syncChips(); buildSettings(); }
 
@@ -658,6 +697,7 @@
     $("mapFollow").checked = T.prefs.mapFollow;
     $("steerInvert").checked = T.prefs.steerInvert;
     $("accelSwap").checked = T.prefs.accelSwap;
+    if ($("show360")) $("show360").checked = T.show360On();
   }
 
   // ── export dialog ──
@@ -673,11 +713,12 @@
     $("exportTitle").textContent = "Export this event";
     const ep = T.prefs.export;
     const adv = T.prefs.advanced;
-    document.querySelectorAll('input[name=preset]').forEach((r) => (r.checked = r.value === (adv ? ep.preset : "compat")));
-    const sizes = T.exporter.sizeOptions(ev);
+    const wantPreset = !adv ? "compat" : (ep.preset === "equirect" && !(T.show360On && T.show360On())) ? "compat" : ep.preset;   // the 360 preset is hidden unless "Show 360 view" is on
+    document.querySelectorAll('input[name=preset]').forEach((r) => (r.checked = r.value === wantPreset));
+    const sizes = T.exporter.sizeOptions(ev, U.camShape(ev));   // export-cams: the grid shape follows the ticked cameras (3×2 for all six)
     $("exportSize").innerHTML = sizes.map((s) => `<option value="${s.id}">${s.label}</option>`).join("");
     $("exportSize").value = sizes.some((s) => s.id === ep.res) ? ep.res : "native";
-    $("originalDesc").textContent = `All six cameras stitched pixel-for-pixel: ${sizes[0].W}×${sizes[0].H}, no upscaling`;
+    $("originalDesc").textContent = U.originalDesc(sizes);
     const sel = $("exportCodec");
     sel.innerHTML = Object.entries(T.exporter.CODECS).map(([k, c]) => `<option value="${k}">${c.label} (${c.ext.toUpperCase()})</option>`).join("");
     sel.value = ep.codec;
@@ -688,28 +729,127 @@
     const box = $("exportShow"); box.innerHTML = "";
     U.exportShow = { ...T.prefs.show };
     for (const [k, l] of SHOW_LABELS) {
+      if (k === "hud" || k === "map") continue;   // export-panel: "Include HUD" / "Include map" ticks below
       const c = T.el("button", "chip" + (U.exportShow[k] ? " on" : ""), l.replace("Telemetry ", "").replace("Self-driving status", "Self-Driving"));
       c.onclick = () => { U.exportShow[k] = !U.exportShow[k]; c.classList.toggle("on", U.exportShow[k]); };
       box.appendChild(c);
     }
+    const cvOn = !!(T.carView && T.carView.on && T.carView.on() && T.player.ev), cw = $("exportCarWrap");   // "Include car view": only when the car view is on screen; ticked by default
+    if (cw) { cw.hidden = !cvOn; $("exportCar").checked = true; $("exportCar").disabled = !cvOn; }
+    initExportExtras(ev, cvOn);
+    const bx = $("exportBoxes");
+    const styleNote = () => {   // what the search switches mean for this export
+      const n = $("exportStyleNote"), S = T.search; if (!n || !S || !S.anyRd) return;
+      const has = !!((S.allHits && S.allHits.length) || (S.hits && S.hits.length));
+      const hl = S.anyHl(), rd = S.anyRd();
+      n.hidden = !has;
+      n.textContent = "Search matches: " + (hl ? (bx && bx.checked ? "highlighted (burned in)" : "highlight on, tick Burn detection boxes to burn it in") : "highlight off") + " · " + (rd ? "redacted (always burned in)" : "not redacted") + ".";
+    };
+    if (bx) { bx.checked = !!(T.burnBoxes && T.burnBoxes.enabled()); bx.onchange = () => { if (T.burnBoxes) T.burnBoxes.setEnabled(bx.checked); styleNote(); }; }
+    styleNote();
     updateExportHint();
     const cap = T.exporter.capability();
     $("exportUnsupported").hidden = cap.mode !== "none";
     $("exportUnsupported").textContent = cap.reason || "";
     $("btnExportGo").disabled = cap.mode === "none";
-    // mark unsupported codecs for the chosen size (async)
-    const sz = sizes.find((s) => s.id === $("exportSize").value) || sizes[0];
+    U.markCodecs(ev);
+  }
+  /** Mark unsupported codecs for the chosen size (async). */
+  U.markCodecs = (ev) => {
+    const sel = $("exportCodec"), sizes = T.exporter.sizeOptions(ev, U.camShape(ev)), sz = sizes.find((s) => s.id === $("exportSize").value) || sizes[0];
+    [...sel.options].forEach((o) => { o.textContent = T.exporter.CODECS[o.value].label + " (" + T.exporter.CODECS[o.value].ext.toUpperCase() + ")"; });
     T.exporter.supportedCodecs(sz.W, sz.H, ev.fps).then((sup) => {
       [...sel.options].forEach((o) => { if (sup[o.value] === false) o.textContent = T.exporter.CODECS[o.value].label + " — not available here"; });
     });
+  };
+  // ── export-cams: the ticked cameras (js/export-cams.js) change the grid shape, so the native sizes follow ──
+  U.exportCamList = () => (T.exportCams && !T.exportCams.isAll() ? T.exportCams.get() : null);   // null = all six (the default, nothing passed to the exporter)
+  U.camShape = (ev) => T.exporter.shapeFor({ cams: U.exportCamList() }, ev);
+  U.originalDesc = (sizes) => {
+    const l = U.exportCamList(), tail = `pixel-for-pixel: ${sizes[0].W}×${sizes[0].H}, no upscaling`;
+    return !l ? `All six cameras stitched ${tail}` : l.length === 1 ? `The ${T.CAM_LABEL[l[0]].toLowerCase()} camera ${tail}` : `${l.length} cameras stitched ${tail}`;
+  };
+  U.refreshSizes = (ev) => {
+    const cur = $("exportSize").value, sizes = T.exporter.sizeOptions(ev, U.camShape(ev));
+    $("exportSize").innerHTML = sizes.map((s) => `<option value="${s.id}">${s.label}</option>`).join("");
+    $("exportSize").value = sizes.some((s) => s.id === cur) ? cur : "native";
+    $("originalDesc").textContent = U.originalDesc(sizes);
+    U.markCodecs(ev);
+  };
+  // ── export-panel: camera order, where the map / HUD / car view go, and the final size ──
+  /** The saved choice, or the default: Fill black area when the 1920×1080 picture has a black strip worth using, else Add panel. */
+  U.extrasDefault = (ev, preset) => {
+    if (preset === "equirect") return "overlay";
+    if (preset === "compat" && ev && ev.tile) { const sh = U.camShape(ev), g = T.compositor.geometry(1920, 1080, ev.tile, false, sh.cols, sh.rows); if (g.band && g.band.h >= T.compositor.USABLE_BAND) return "fill"; const n = (U.exportCamList() || []).length || 6; if (n < 6 && g.grid.h >= 1078 && 1920 - g.grid.w >= T.compositor.USABLE_BAND) return "fill"; }   // export-cams: 1 or 4 cameras leave a black area at the side
+    return "panel";
+  };
+  U.extrasMode = (ev, preset) => { const c = T.prefs.export.extras; return T.compositor.EXTRA_MODES.includes(c) ? c : U.extrasDefault(ev, preset); };
+  const curPreset = () => (T.prefs.advanced ? document.querySelector("input[name=preset]:checked").value : "compat");
+  /** What the dialog currently asks for, in the shape X.run / X.plan take. */
+  U.exportRequest = () => {
+    const ev = P().ev, preset = curPreset(), eq = preset === "equirect";
+    const wrap = (id) => $(id) && !$(id).hidden;
+    const base = T.prefs.advanced && U.exportShow ? U.exportShow : T.prefs.show;
+    const show = { ...base, hud: wrap("exportHudWrap") && $("exportHud").checked, map: wrap("exportMapWrap") && $("exportMap").checked, carview: !!($("exportCarWrap") && !$("exportCarWrap").hidden && $("exportCar").checked) };
+    const cams = U.exportCamList();   // export-cams: only passed when some cameras are unticked
+    return { preset, codec: $("exportCodec").value, sizeId: $("exportSize").value, show, ...(cams && !eq ? { cams } : {}), order: T.prefs.export.order === "standard" ? "standard" : "viewer", extras: { mode: eq ? "overlay" : U.extrasMode(ev, preset) } };
+  };
+  let sizeTick = 0;
+  /** Final output size (and any warning) for the current choices; re-run after any change. */
+  async function refreshExportSize() {
+    const my = ++sizeTick, ev = P().ev, line = $("exportSizeLine"); let lastCand = null;
+    if (!line || !ev) return;
+    const rq = U.exportRequest();
+    line.classList.remove("warn"); if (rq.preset !== "equirect") line.textContent = "Output: working out the size…";
+    if (rq.preset === "equirect") { line.textContent = "Output: 2048×1024 (360 panorama)."; line.classList.remove("warn"); return; }
+    let txt = "";
+    try {
+      const plan = await T.exporter.plan(rq, ev);
+      if (my !== sizeTick) return;
+      const c = (plan.pick && plan.pick.cand) || plan.cands[0], g = c.geo; lastCand = c;
+      txt = "Output: " + c.W + "×" + c.H;
+      if (g.freeCell) txt += " — " + g.panels.map((p) => ({ hud: "HUD", map: "map", car: "car view" }[p.k])).join(", ") + " in the free spot of the camera grid";
+      else if (g.mode === "panel") txt += " — camera grid " + g.grid.w + "×" + g.grid.h + (g.grid.w === ev.tile.w * 3 && g.grid.h === ev.tile.h * 2 ? " (native, unscaled)" : "") + " + " + (g.strip.h < g.grid.h || g.strip.w >= g.grid.w ? g.strip.h + " px panel strip below" : g.strip.w + " px panel strip at the side") + " for " + g.panels.map((p) => ({ hud: "HUD", map: "map", car: "car view" }[p.k])).join(", ");
+      else if (g.mode === "fill") txt += " — " + (g.panels.length ? g.panels.map((p) => ({ hud: "HUD", map: "map", car: "car view" }[p.k])).join(", ") + " in the black area " + (g.side ? "beside" : "below") + " the cameras" : "nothing ticked for the black area");
+      else if (g.mode === "overlay") txt += " — map, HUD and car view float over the cameras";
+      txt += plan.pick ? " · " + T.exporter.CODECS[plan.pick.k].label + (plan.pick.cfg.hardwareAcceleration === "prefer-hardware" ? " (hardware)" : " (software)") + "." : ".";
+      const notes = [plan.note, g.note].filter(Boolean);
+      line.classList.toggle("warn", !!notes.length);
+      if (notes.length) txt += " ⚠ " + notes.join(" ");
+    } catch (e) { txt = ""; console.warn("size preview", e); }
+    if (my === sizeTick) { line.textContent = txt; if (T.exportCams) { try { T.exportCams.afterPlan(lastCand); } catch (e) { console.warn("export cameras summary", e); } } }
   }
+  U.refreshExportSize = refreshExportSize;
+  function syncExtrasUi() {
+    const ev = P().ev, preset = curPreset(), eq = preset === "equirect", av = T.compositor.extrasAvailable();
+    $("extrasRow").hidden = eq; $("orderRow").hidden = eq;
+    if (T.exportCams) T.exportCams.show(!eq);   // export-cams: 360 needs all six cameras
+    $("exportHudWrap").hidden = eq || !av.hud; $("exportMapWrap").hidden = eq || !av.map;
+    const mode = U.extrasMode(ev, preset);
+    seg($("segExtras"), mode, (v) => { T.setPref("export.extras", v); syncExtrasUi(); });
+    const fillOk = preset === "compat" ? U.extrasDefault(ev, "compat") === "fill" : false;
+    $("segExtrasFill").disabled = !fillOk;
+    $("segExtrasFill").title = fillOk ? "" : "This output has no black area (it is the cameras' own shape). Add panel grows the picture instead.";
+    seg($("segOrder"), T.prefs.export.order === "standard" ? "standard" : "viewer", (v) => { T.setPref("export.order", v); syncExtrasUi(); });
+    const L = T.layout, lbl = L && L.PRESETS && L.PRESETS[L.preset] ? L.PRESETS[L.preset].label : "";
+    $("segOrder").querySelector('[data-v="viewer"]').textContent = "Match viewer" + (lbl ? " (" + lbl + ")" : "");
+    if (T.exportCams) T.exportCams.render();
+    refreshExportSize();
+  }
+  U.syncExtras = syncExtrasUi;
+  function initExportExtras(ev, cvOn) {
+    $("exportHud").checked = !!T.prefs.show.hud; $("exportMap").checked = !!T.prefs.show.map;
+    for (const id of ["exportHud", "exportMap", "exportCar", "exportCodec", "exportSize"]) $(id).onchange = refreshExportSize;
+    syncExtrasUi();
+  }
+
   function updateExportHint() {
     const ev = P().ev;
     const preset = document.querySelector('input[name=preset]:checked').value;
     const rs = U.ranges(), dur = rs.reduce((a, r) => a + (r[1] - r[0]), 0);
     const tel = T.telemetry.status;
     let hint = rs.length > 1 ? `${T.fmtTime(dur, true)} of video (${rs.length} sections joined in time order). ` : `${T.fmtTime(dur)} of video. `;
-    hint += preset === "compat" ? "Best for sharing." : "Large file; HEVC/AV1 keep it smaller. If the encoder can't do this size, it steps down and tells you.";
+    hint += preset === "equirect" ? "360 panorama (beta): camera angles are estimates (Advanced ▸ 360 ▸ Calibrate). Overlays aren't drawn. Add spherical metadata with Google's Spatial Media Metadata Injector before uploading to YouTube. " : preset === "compat" ? "Best for sharing." : "Large file; HEVC/AV1 keep it smaller. If the encoder can't do this size, it steps down and tells you.";
     if (tel === "none") hint += " No telemetry in these clips, so the HUD is left out.";
     if (!T.exporter.webcodecs() && T.exporter.capability().mode === "realtime") hint += " This browser lacks WebCodecs: the export records in real time (keep this tab open and the screen on).";
     if (T.isIOS && T.exporter.webcodecs()) hint += " On iPhone/iPad keep this tab in front until it finishes; very long exports can run out of memory.";
@@ -764,9 +904,13 @@
     U.progressUi("Exporting…");
     const t0 = performance.now();
     try {
+      // Phase 6: "Blur licence plates" — scan the event for plates first (skipped, with a note, if it fails)
+      if (T.plates && T.plates.blurOn()) {
+        try { await T.plates.exportPrep(ev, (s) => U.progress(0, s)); }
+        catch (e) { console.warn("plate blur skipped", e); T.toast("Plates could not be found (" + (e.message || e) + "). Exporting without plate blur.", "err", 7000); }
+      }
       const res = await T.exporter.run({
-        preset, codec: $("exportCodec").value, sizeId: $("exportSize").value, ranges: U.ranges(),
-        show: T.prefs.advanced ? U.exportShow : { ...T.prefs.show },
+        ...(({ preset: _p, codec: _c, sizeId: _s, ...rest }) => rest)(U.exportRequest()), preset, codec: $("exportCodec").value, sizeId: $("exportSize").value, ranges: U.ranges(),
         onStatus: (s) => U.progress(0, s),
         onProgress: (d, tot) => {
           const el = (performance.now() - t0) / 1000, pct = (d / tot) * 100;
@@ -799,6 +943,9 @@
     if (!localStorage.getItem("tdc.prefs.v1")) T.prefs.units = /^en-(US|GB|LR|MM)$/i.test(navigator.language || "en-US") ? "mph" : "kmh";
     $("advToggle").checked = T.prefs.advanced;
     document.body.classList.toggle("simple", !T.prefs.advanced);
+    // ui-glass-12: body.simple always follows prefs.advanced, also when it is set from code / a reset (it used to stay on: a 30 px
+    // timeline with the sections lane, and drawTimeline's knob got a negative size)
+    T.on("prefs", (k) => { if (k === "advanced" || k === "*") { const adv = !!T.prefs.advanced; $("advToggle").checked = adv; if (document.body.classList.contains("simple") === adv) { document.body.classList.toggle("simple", !adv); if (U.fit) requestAnimationFrame(() => U.fit()); } } });
     $("advToggle").addEventListener("change", (e) => { T.setPref("advanced", e.target.checked); document.body.classList.toggle("simple", !e.target.checked); if (!e.target.checked) $("settings").hidden = true; U.drawTimeline(); });
 
     // iPhone / iPad can't pick (or drag) folders: use the multi-file picker — in Files, open TeslaCam, tap Select, pick the clips
@@ -834,8 +981,15 @@
     new ResizeObserver(() => { sizeVars(); U.drawTimeline(); }).observe($("transport"));
     sizeVars();
 
-    // transport
-    $("btnPlay").onclick = () => U.toggle();
+    // transport (re-bind on glass/prefs changes so glass mode switch doesn't drop the handler)
+    function bindTransport() {
+      const bp = $("btnPlay"); if (bp) bp.onclick = () => U.toggle();
+      const bs = $("btnStop"); if (bs) bs.onclick = () => U.stop();
+      const bb = $("btnBack"); if (bb) bb.onclick = () => P().step(-1);
+      const bf = $("btnFwd"); if (bf) bf.onclick = () => P().step(1);
+    }
+    bindTransport();
+    if (T.on) T.on("prefs", (k) => { if (k === "glass" || k === "lite" || k === "*") setTimeout(bindTransport, 50); });
     $("btnStop").onclick = () => U.stop();
     $("btnBack").onclick = () => P().step(-1);
     $("btnFwd").onclick = () => P().step(1);
@@ -862,7 +1016,7 @@
     T.on("unlocked", async () => { if (U.current) { const t = P().time; U.current.prepared = false; await U.activate(U.current, t); } });
 
     // toggles
-    document.querySelectorAll("#chips .chip").forEach((c) => (c.onclick = () => toggleShow(c.dataset.show)));
+    document.querySelectorAll("#chips .chip[data-show]").forEach((c) => (c.onclick = () => toggleShow(c.dataset.show)));
     syncChips();
     buildSettings();
     $("btnSettings").onclick = () => { $("settings").hidden = !$("settings").hidden; };
@@ -874,12 +1028,13 @@
     $("mapAside").onchange = (e) => { T.setPref("mapDock", e.target.checked ? "aside" : "over"); U.fit(); };
     $("steerInvert").onchange = (e) => T.setPref("steerInvert", e.target.checked);
     $("accelSwap").onchange = (e) => T.setPref("accelSwap", e.target.checked);
+    $("show360").onchange = (e) => T.setPref("show360", e.target.checked);   // pano-toggle.js shows / hides the button + export preset on the "prefs" event
     $("btnResetLayout").onclick = () => { T.resetPrefs("panels"); T.toast("Overlay positions reset"); };
-    $("btnResetAll").onclick = () => { const adv = T.prefs.advanced; T.resetPrefs(); T.setPref("advanced", adv); buildSettings(); syncChips(); T.toast("Settings reset"); };
+    $("btnResetAll").onclick = () => { const adv = T.prefs.advanced; T.resetPrefs(); T.setPref("advanced", adv); buildSettings(); syncChips(); if (T.apply360) T.apply360(); T.toast("Settings reset"); };
 
     // export
     $("btnExport").onclick = openExport;
-    document.querySelectorAll('input[name=preset]').forEach((r) => (r.onchange = updateExportHint));
+    document.querySelectorAll('input[name=preset]').forEach((r) => (r.onchange = () => { updateExportHint(); if ($("extrasRow")) syncExtrasUi(); }));
     $("btnExportGo").onclick = runSingleExport;
     $("btnExportCancel").onclick = () => { if (T.exporter.running) T.exporter.cancel(); else $("exportModal").hidden = true; };
     $("btnExportAll").onclick = () => T.auto.exportAllInteractive();
@@ -911,6 +1066,8 @@
       else if ((k === "+" || k === "=") && T.focus.cam) T.focus.zoomBy(1.5);
       else if ((k === "-" || k === "_") && T.focus.cam) T.focus.zoomBy(1 / 1.5);
       else if (k === "l" || k === "L") toggleShow("labels");
+      else if ((k === "x" || k === "X") && T.search && T.search.toggleBoxes) T.search.toggleBoxes();   // detection boxes on / off (B is Advanced: split section)
+      else if ((k === "r" || k === "R") && !e.altKey && T.search && T.search.toggleRedact) T.search.toggleRedact();   // redact (blur) search matches on / off
       else if ((k === "i" || k === "I") && T.prefs.advanced) $("btnIn").click();
       else if ((k === "o" || k === "O") && T.prefs.advanced) $("btnOut").click();
       else if ((k === "a" || k === "A") && T.prefs.advanced && P().ev) U.addSeg();

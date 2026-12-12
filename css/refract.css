@@ -1,0 +1,31 @@
+/* refract.css — ui-glass-11: SDF refraction (js/refract.js). html.refract is on while refraction runs; a piece gets .rf-on (or .rf-cap-on for the
+ * playback capsule) once its glass is drawn, so until then — and whenever refraction is off — today's frosted glass (glass.css) shows unchanged.
+ * The glass canvas (.rf-c) sits behind the piece's text and icons and never takes a tap (pointer-events: none). Look only: no box moves. */
+.rf-c { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; pointer-events: none; border-radius: inherit; z-index: -1; margin: 0; padding: 0; border: 0; }
+html.refract .rf-on { isolation: isolate; background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.refract .rf-c { display: block; visibility: hidden; }   /* laid out (measurable) as soon as refraction is on, shown once drawn */
+html.refract .rf-on > .rf-c, html.refract .rf-cap-on > .rf-c { visibility: visible; }
+/* the pill and sheets keep their borders; the canvas fills the padding box */
+/* playback capsule: the canvas takes the place of the capsule (::before), in DOM order before the rows (which are positioned), so no z-index */
+.rf-c.rf-cap, .rf-c.rf-row { z-index: auto; border-radius: 24px; }   /* its box (the capsule's box) is set in capsule.css, next to the ::before it replaces; without capsule.css it fills the bar */
+html.refract .transport.rf-cap-on::before { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.refract .transport.rf-cap-on.g-blur::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.rf-c.rf-row { position: absolute !important; }
+html.refract body.mbar .mb-row.rf-cap-on::before { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* the camera pill's drop shadow stays; the glass draws its own rim */
+@media (prefers-reduced-transparency: reduce) { .rf-c { display: none !important; } }
+
+/* ui-glass-12: the demo's readability (labs/glass-sdf/glass.css) instead of a dark tint layer — white text and icons with a soft dark shadow / halo.
+   Only while refraction runs (html.refract); the frosted fallback keeps its own tint and no halo. Light (active) buttons get none. */
+html.refract .rf-on, html.refract .rf-cap-on { text-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 0 6px rgba(0, 0, 0, .35); }
+html.refract #settings.rf-on, html.refract #library.rf-on { text-shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 8px rgba(0, 0, 0, .5); }
+/* (form controls do not inherit text-shadow in the UA stylesheet: buttons / chips take the halo from their glass piece) */
+html.refract :is(.rf-on, .rf-cap-on) :is(button, output, kbd) { text-shadow: inherit; }
+html.refract .stage-bar.rf-on svg, html.refract #toolBubble .rf-on svg, html.refract .rf-cap-on svg { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .55)); }
+html.refract .rf-on :is(.on, .active, [aria-pressed="true"], [aria-checked="true"], .primary, input, select, textarea),
+html.refract .rf-cap-on :is(.on, .active, [aria-pressed="true"], .primary) { text-shadow: none; }
+html.refract .rf-on :is(.on, .active, [aria-pressed="true"]) svg, html.refract .rf-cap-on :is(.on, .active, [aria-pressed="true"]) svg { filter: none; }
+
+/* ui-glass-13: reading sheets (Settings, Events) on refraction glass: their own backing (Panel opacity, stronger blur, js/refract.js) and
+   brighter secondary text, so hints stay >= 4.5:1 over bright / white video */
+html.refract #settings.rf-on, html.refract #library.rf-on { --dim: #c3cad4; --faint: #b8c0cb; }

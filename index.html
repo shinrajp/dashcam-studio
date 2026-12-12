@@ -10,10 +10,23 @@
   <meta name="format-detection" content="telephone=no">
   <title>Dashcam Studio — Tesla Sentry &amp; Dashcam viewer</title>
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/app.css">
+  <meta name="apple-mobile-web-app-title" content="Dashcam Studio">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="css/app.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/glass.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/autohide.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/capsule.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/toggles.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/camera-pill.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/bubble.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/settings.css?v=ui-glass-15">
+  <link rel="stylesheet" href="css/refract.css?v=ui-glass-15">
 </head>
 <body class="simple">
+  <div class="slow-note" id="slowNote" role="status" hidden><span class="sn-text"><b>Slow mode:</b> this page is on plain http, so decrypting your clips takes longer. The https / installed version is much faster.</span><button class="btn small" id="slowNoteHow" type="button">How</button><button class="btn icon sm" id="slowNoteX" type="button" title="Dismiss" aria-label="Dismiss"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="slow-note upd" id="updNote" role="status" hidden><span class="sn-text">A new version is ready.</span><button class="btn small primary" id="updGo" type="button">Reload</button><button class="btn icon sm" id="updX" type="button" title="Later" aria-label="Later"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <header class="topbar">
     <div class="brand">
       <svg viewBox="0 0 32 32" class="logo" aria-hidden="true"><rect x="2" y="6" width="28" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="5.2" fill="none" stroke="#3E6AE1" stroke-width="2.4"/><circle cx="16" cy="16" r="1.8" fill="#3E6AE1"/><circle cx="25" cy="10.5" r="1.4" fill="#ff5a4f"/></svg>
@@ -50,6 +63,7 @@
         <div class="grid" id="grid"></div>
         <div class="overlay-layer" id="overlayLayer"></div>
         <div class="stage-time" id="stageTime" hidden></div>
+        <div class="wb-readout" id="wbReadout" role="status" aria-live="polite" hidden></div>
         <div class="stage-bar" id="stageBar">
           <div class="bar-grip" id="barGrip" title="Drag me to move this bar. Double-click to put it back at the top." aria-label="Move the camera bar"><svg viewBox="0 0 10 20" aria-hidden="true"><circle cx="3" cy="5" r="1.5"/><circle cx="7" cy="5" r="1.5"/><circle cx="3" cy="10" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="3" cy="15" r="1.5"/><circle cx="7" cy="15" r="1.5"/></svg></div>
           <div class="cam-switch" id="camSwitch" role="group" aria-label="Camera"></div>
@@ -58,12 +72,15 @@
             <span class="zoom-label" id="zoomLabel">1×</span>
             <button class="btn icon sm" id="btnZoomIn" title="Zoom in (+) · pinch or Ctrl+scroll · drag to pan · double-click resets" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
           </div>
+          <button class="btn small ghost boxes-btn" id="btnBoxes" type="button" aria-pressed="true" title="Detection boxes on / off (X): live detections and search results, in the viewer and the export" aria-label="Detection boxes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/><path class="strike" d="M3 21L21 3"/></svg><span>Boxes</span></button>
           <div class="cams-wrap grid-only">
             <button class="btn small ghost" id="btnCams" title="Show or hide cameras in the grid"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span>Cameras</span></button>
-            <div class="cam-menu" id="camMenu" hidden></div>
           </div>
+          <button class="btn small ghost pano-btn grid-only" id="btn360" type="button" title="360 view (beta): stitch the cameras into one look-around view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 3v18"/></svg><span>360</span></button>
           <button class="btn icon sm fs-btn" id="btnFsStage" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" class="i-fs"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg viewBox="0 0 24 24" class="i-fsx"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
           <button class="btn icon sm focus-only" id="btnFocusClose" title="Back to all cameras (Esc)" aria-label="Back to all cameras"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="btn small ghost bar-dock-btn" id="btnBarDock" type="button" title="Move the camera bar off the video (above or below it)" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M5 4h14"/></svg><span>Beside video</span></button>
+          <button class="btn small ghost bar-compact-btn" id="btnBarCompact" type="button" title="Toggle compact / expanded camera bar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg><span>Compact</span></button>
           <button class="btn icon sm" id="btnBarHide" title="Hide this bar (C). The little camera button brings it back." aria-label="Hide the camera bar"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.7M6.5 7.6A17 17 0 0 0 2 12s4 6 10 6a9.6 9.6 0 0 0 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
           <div class="bar-hint" id="barHint" role="note" hidden>
             <div class="bh-text"><b>Camera bar</b><span>Tap a camera to switch.</span><span>Drag <i class="bh-grip">⋮⋮</i> to move this bar.</span><span>Turn it off with the <b>Camera bar</b> switch below the video.</span></div>
@@ -73,6 +90,7 @@
         <button class="bar-restore" id="btnBarRestore" title="Show the camera bar (C)" aria-label="Show the camera bar" hidden><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></button>
       </div>
       <div class="map-dock" id="mapDock" hidden></div>
+      <div class="bar-dock" id="barDock" hidden></div>
       <section class="empty" id="emptyState">
         <div class="empty-card">
           <svg viewBox="0 0 64 64" class="empty-icon" aria-hidden="true"><rect x="10" y="18" width="44" height="34" rx="6"/><path d="M22 18v-6h20v6M24 30h16M24 38h10"/></svg>
@@ -87,6 +105,7 @@
             <li><b>Drag</b> the drive (or its <code>TeslaCam</code> folder) onto this window.</li>
             <li><b>Click Export all</b> — one shareable video per event, HUD and map included.</li>
           </ol>
+          <p class="fine"><a href="#" id="linkPwa">Install / use offline</a> · faster decrypting on iPhone.</p>
           <p class="fine">Want it fully hands-free? The <b>Dashcam Studio companion</b> watches for the drive and exports new events automatically — see README.</p>
         </div>
       </section>
@@ -97,27 +116,29 @@
 
   <footer class="transport" id="transport">
     <div class="find-bar">
-      <input id="findQuery" type="search" placeholder="Find in the video — a person in a hoodie and a mask" autocomplete="off" spellcheck="false">
-      <select id="findCam" class="select small" title="Which cameras to look at">
+      <input id="findQuery" type="search" placeholder="Find in the video — a person in a hoodie · text Oak Ave · 20:53:46 · 2:30" autocomplete="off" spellcheck="false">
+      <select id="findCam" class="select small" title="Which cameras to look at for picture and plate searches (object and vehicle searches always check every camera)">
         <option value="front">Front camera</option>
         <option value="around">Front, sides, and rear</option>
       </select>
       <label class="find-opt" title="One camera switches to it. Several cameras return to the grid with a gold box on each" hidden><input type="checkbox" id="findFollow" checked> Switch to match</label>
       <label class="find-opt" title="Draw or hide the gold box around the match" hidden><input type="checkbox" id="findShow" checked> Gold box</label>
+      <span class="res-style" id="findStyle" role="group" aria-label="How matches look"><span class="res-style-lbl">Matches</span><button type="button" class="style-tgl" data-style="hl" id="findHl" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1"/></svg>Highlight</button><button type="button" class="style-tgl" data-style="rd" id="findRd" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1" class="fill"/></svg>Redact</button></span>
       <button class="btn primary" id="btnFind" type="button">Find</button>
       <button class="btn ghost" id="btnFindStop" type="button" hidden>Stop</button>
       <button class="btn ghost" id="btnFindMarks" type="button" hidden title="Add a short section around each match">Make sections</button>
       <button class="btn ghost" id="btnFindClear" type="button" hidden>Clear</button>
     </div>
+    <div class="q-chips" id="findChips" hidden></div>
     <div class="find-status" id="findStatus" hidden></div>
     <div class="find-hits" id="findHits"></div>
     <div class="redact-bar">
-      <input id="redactQuery" type="text" placeholder="Main St, Oak Ave, Elm Rd" autocomplete="off" spellcheck="false">
+      <input id="redactQuery" class="text-only" type="text" placeholder="Main St, Oak Ave, Elm Rd" autocomplete="off" spellcheck="false">
       <select id="redactCam" class="select small" title="Which cameras to redact">
         <option value="front">Front camera</option>
         <option value="around">Front, sides, and rear</option>
       </select>
-      <button class="btn primary" id="btnRedact" type="button">Apply</button>
+      <button class="btn primary text-only" id="btnRedact" type="button">Apply</button>
       <label class="redact-toggle" id="redactShowWrap" title="Show or hide the blur on the video. After Apply, this switches instantly." hidden><input type="checkbox" id="redactShow" checked> Show blur</label>
       <button class="btn ghost" id="btnRedactStop" type="button" hidden>Stop</button>
       <button class="btn ghost" id="btnRedactClear" type="button" hidden>Clear</button>
@@ -125,8 +146,8 @@
         <button type="button" data-q="blur the license plate">Blur plates</button>
         <button type="button" data-q="remove the license plate">Remove plates</button>
         <button type="button" data-q="blur faces">Blur faces</button>
-        <button type="button" data-q="blur street signs">Street signs</button>
-        <button type="button" data-q="blur all text">All text</button>
+        <button type="button" class="text-only" data-q="blur street signs">Street signs</button>
+        <button type="button" class="text-only" data-q="blur all text">All text</button>
       </div>
     </div>
     <div class="find-status" id="redactStatus" hidden></div>
@@ -155,6 +176,7 @@
         <span class="seg-info" id="segInfo"></span>
       </div>
       <div class="tp-spacer"></div>
+      <select id="layoutSel" class="select small tp-layout" aria-label="Camera layout" title="Camera layout: Auto uses Rear view for Sentry events and Current for Dashcam events. Mirrored bottom row: LEFT REPEATER | REAR | RIGHT REPEATER with the three bottom videos flipped like a mirror (labels and boxes stay readable). Export is not affected."></select>
       <select id="rateSelect" class="select small" title="Playback speed">
         <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
       </select>
@@ -164,6 +186,9 @@
         <button class="chip" data-show="map" title="Route map (M)">Map</button>
         <button class="chip" data-show="fsd" title="Self-driving status (D)">Self-Driving</button>
         <button class="chip" data-show="time" title="Date &amp; time">Time</button>
+        <button class="chip" id="chipCue" type="button" aria-pressed="true" title="Hand-off cue: when someone walks out of one camera, the neighbouring camera's entry edge glows in their colour. Needs object detection + Detect while playing (Settings → Recognition). Sentry events track people on every camera.">Hand-off</button>
+        <button class="chip" id="chipCar" type="button" aria-pressed="false" title="Car view: a top-down car with the six cameras and a tiny person for everyone tracked, each in their own colour (the same colour as their boxes). Tap a person to highlight them on every camera. Needs object detection + Detect while playing (Settings → Recognition).">Car view</button>
+        <button class="chip chip-wb" id="chipWb" type="button" aria-pressed="false" title="White balance (live, viewer only): uses the white paint seen by the mirror cameras as the colour of the light and corrects the videos about 70% toward neutral. The export is not changed.">White balance</button>
       </div>
       <button class="chip chip-switch" id="chipCamBar" aria-pressed="true" title="Camera bar is ON. Click to hide it (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span>Camera bar</span><span class="mini-switch" aria-hidden="true"><span></span></span></button>
       <button class="btn icon fs-btn" id="btnFullscreen" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" class="i-fs"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg viewBox="0 0 24 24" class="i-fsx"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
@@ -184,12 +209,43 @@
         <div class="row"><span>Style</span><div class="seg" id="segMapStyle"><button data-v="osm">OpenStreetMap</button><button data-v="dark">Dark</button></div></div>
         <div class="row"><span>Follow the car</span><input type="checkbox" id="mapFollow"></div>
         <div class="row"><span>Beside the video</span><input type="checkbox" id="mapAside"></div>
-        <p class="hint">Beside the video keeps the map off the cameras while you watch. Drag the corner to resize it. Export still burns the map onto the video when Map is included.</p>
+        <p class="hint">Beside the video keeps the map off the cameras while you watch. Drag its ⋮⋮ grip to float it anywhere in the window; drop it at the right edge of the video to dock it again. Drag the corner to resize it. Export still burns the map onto the video when Map is included.</p>
       </section>
-      <section><h3>Calibration</h3>
+      <section><h3>Camera bar</h3>
+        <div class="row"><span>Beside the video</span><input type="checkbox" id="barAside"></div>
+        <div class="row"><span>Position</span><div class="seg" id="segBarSide"><button data-v="top">Above</button><button data-v="bottom">Below</button></div></div>
+        <p class="hint">Beside the video keeps the camera bar off the cameras, in a strip above or below the video (drag its ⋮⋮ grip up or down to switch). On phones the strip sits above or below the grid; the camera tiles keep their size.</p>
+      </section>
+      <section id="appearSec"><h3>Appearance</h3>
+        <div class="row"><span>Glass</span><div class="seg" id="segGlass" role="group" aria-label="Glass"><button data-v="auto">Automatic</button><button data-v="clear">Clear</button><button data-v="solid">Solid</button><button data-v="custom" title="Your own Blur, Strength, Tint and Panel opacity (the sliders below)">Custom</button></div></div>
+        <div class="row"><span>Glass style</span><div class="seg" id="segRefract" role="group" aria-label="Glass style"><button data-v="refract">Refraction</button><button data-v="frost">Frosted</button></div></div>
+        <div class="row"><span>Tracking priority</span><div class="seg" id="segGlassPrio" role="group" aria-label="Tracking priority"><button data-v="auto" title="Frosted, still glass while live detection or a scan runs">Auto</button><button data-v="on">Always</button><button data-v="off">Off</button></div></div>
+        <p class="hint" id="glassPrioNote">Auto: while live detection or a scan runs, the glass goes frosted and still so detection and tracking get the time; it comes back afterwards.</p>
+        <p class="hint">Automatic tints each control with the video under it, darker over bright video so text stays readable; Clear is more see-through; Solid has no transparency. Manual sliders override blur, strength and tint (saved in prefs). Refraction bends the video at the edges of each control (WebGL); Frosted is the plain blur, also used by itself in Lite mode, when playback drops frames, without WebGL or when your system asks to reduce transparency. <span id="glassNote"></span> <span id="refractNote" hidden></span></p>
+        <div class="row"><span>Auto-hide</span><div class="seg" id="segAutohide" role="group" aria-label="Auto-hide controls"><button data-v="2">2 s</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="never">Never</button></div></div>
+        <p class="hint">While a video plays, the controls over it fade after this long without input; a thin line shows the progress. Move the mouse, tap or press a key to bring them back. They never hide while paused, while a panel or Settings is open, while you draw a redaction or during an export. <span id="autohideNote"></span></p>
+        <div class="row"><span>Lite mode</span><div class="seg" id="segLite" role="group" aria-label="Lite mode"><button data-v="auto" title="On when playback keeps dropping frames or the device has little memory">Auto</button><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+        <p class="hint">Solid, no blur: smoother on slower devices.</p>
+        <p class="hint" id="liteNote" hidden></p>
+      </section>
+      <section><h3>Labs (beta)</h3>
+        <div class="row"><span>Show 360 view (beta)</span><input type="checkbox" id="show360"></div>
+        <p class="hint">Adds the 360 button to the camera bar and the 360 export. Still being polished, so it is off by default.</p>
+      </section>
+      <section id="calibSec" class="need360 dbg-only"><h3>Calibration</h3>
         <p class="hint">Tesla doesn't document sign conventions. Flip these if the wheel turns the wrong way or the g-ball moves sideways when braking.</p>
         <div class="row"><span>Invert steering</span><input type="checkbox" id="steerInvert"></div>
         <div class="row"><span>Swap accel X/Y axes</span><input type="checkbox" id="accelSwap"></div>
+      </section>
+      <section data-keep="4"><h3>White balance</h3><div id="setWb" class="toggles"></div></section>
+      <section id="recogSec"><h3>Recognition (beta)</h3>
+        <div id="setRecog" class="toggles"></div>
+        <details id="recogAdv" class="recog-adv dbg-only"><summary>Advanced recognition settings</summary>
+          <h4>Object detection</h4><div id="setDetect" class="toggles"></div>
+          <h4>Plates &amp; text</h4><div id="setPlates" class="toggles"></div>
+          <h4>Vehicle details</h4><div id="setVehicle" class="toggles"></div>
+          <h4>Cloud boost (optional)</h4><div id="setCloud" class="toggles"></div>
+        </details>
       </section>
       <section><button class="btn ghost wide" id="btnResetLayout">Reset overlay positions</button><button class="btn ghost wide" id="btnResetAll">Reset all settings</button></section>
     </div>
@@ -203,14 +259,34 @@
           <div><b>Most Compatible</b><span>H.264 MP4 · 1920×1080 · 30 fps — plays on iPhone, WhatsApp, Slack, QuickTime, Windows</span></div></label>
         <label class="preset adv-only" id="presetOriginal"><input type="radio" name="preset" value="original">
           <div><b>Original resolution</b><span id="originalDesc">All six cameras stitched pixel-for-pixel, no upscaling</span></div></label>
+        <label class="preset adv-only" id="presetEquirect"><input type="radio" name="preset" value="equirect">
+          <div><b>360 equirectangular (beta)</b><span>2048×1024 stitched panorama from the 360 view's camera model. No spherical metadata (see README)</span></div></label>
         <div class="adv-only original-opts" id="originalOpts">
           <div class="row"><span>Resolution</span><select class="select" id="exportSize"></select></div>
           <div class="row"><span>Codec</span><select class="select" id="exportCodec"></select></div>
+        </div>
+        <div class="cams-block" id="camsBlock" title="Which cameras go into the exported video. All six are ticked unless you change it; the choice is not remembered after you reload the page.">
+          <div class="row wrap"><span>Cameras</span><div class="cam-presets" id="camPresets"></div></div>
+          <div class="cams-body"><div class="cam-grid" id="camGrid" role="group" aria-label="Cameras to export"></div><div class="cam-preview" id="camPreview" aria-hidden="true"></div></div>
+          <p class="hint cam-summary" id="camSummary" aria-live="polite"></p>
+          <p class="hint cam-hint" id="camHint" aria-live="polite"></p>
         </div>
         <div class="adv-only">
           <div class="row"><span>Range</span><div class="seg" id="segRange"><button data-v="full">Whole event</button><button data-v="sections" id="segRangeSections">Sections (joined)</button></div></div>
           <div class="row wrap"><span>Burn in</span><div id="exportShow" class="mini-toggles"></div></div>
         </div>
+        <label class="row burn-boxes-row" id="exportBoxesWrap" title="Draw the gold search boxes and their labels (name + confidence) into the exported video. Nothing is drawn where there is no box."><span>Burn detection boxes</span><input type="checkbox" id="exportBoxes"></label>
+        <p class="hint export-regions-note" id="exportRegionsNote" hidden></p>
+        <div class="export-extras" id="exportExtras">
+          <div class="row wrap" id="orderRow" title="Which camera goes where in the exported picture. Match viewer follows the layout you chose in the viewer (Rear view, Mirrored bottom row…); Standard fixed order is always left pillar · front · right pillar / left repeater · rear · right repeater."><span>Camera order</span><div class="seg" id="segOrder"><button data-v="viewer">Match viewer</button><button data-v="standard">Standard fixed order</button></div></div>
+          <div class="row wrap" id="extrasRow" title="Where the map, HUD and car view go. On the picture: floating over the cameras where they sit in the viewer. Fill black area: into the black strip of the 1920×1080 picture. Add panel: the picture grows by an extra strip, the cameras keep their full size."><span>Map, HUD &amp; car view</span><div class="seg" id="segExtras"><button data-v="overlay">On the picture</button><button data-v="fill" id="segExtrasFill">Fill black area</button><button data-v="panel">Add panel</button></div></div>
+          <label class="row burn-boxes-row" id="exportHudWrap" hidden title="Draw the speed / gear / steering / pedals HUD into the exported video."><span>Include HUD</span><input type="checkbox" id="exportHud"></label>
+          <label class="row burn-boxes-row" id="exportMapWrap" hidden title="Draw the route map with the car's position into the exported video."><span>Include map</span><input type="checkbox" id="exportMap"></label>
+        </div>
+        <label class="row burn-boxes-row" id="exportCarWrap" hidden title="Draw the car view (car, camera wedges and the coloured people) into the exported video, where you put it on screen. If it sits outside the picture it is moved to the nearest edge or corner."><span>Include car view</span><input type="checkbox" id="exportCar" checked></label>
+        <p class="hint export-size-line" id="exportSizeLine"></p>
+        <p class="hint export-style-note" id="exportStyleNote" hidden></p>
+        <label class="row burn-boxes-row" id="exportPlatesWrap" hidden title="Blur licence plates found by the plate reader (Settings ▸ Plates & text). The first export of an event scans it for plates first."><span>Blur licence plates</span><input type="checkbox" id="exportPlates"></label>
         <p class="hint" id="exportHint"></p>
         <div class="export-unsupported" id="exportUnsupported" hidden></div>
       </div>
@@ -229,6 +305,22 @@
     </div>
   </div>
 
+  <div class="modal" id="pwaModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h2>Install / use offline</h2><button class="btn icon" data-close title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="modal-body">
+        <p id="pwaStatus" class="fine"></p>
+        <p><b>Why:</b> decrypting Tesla clips needs the browser's built-in crypto, which only exists on <b>https</b> pages. On a plain <code>http://</code> address (for example your Mac's IP) the phone falls back to slower code.</p>
+        <ol class="steps">
+          <li>On the iPhone open <b>Safari</b> and go to <code>https://shinrajp.github.io/dashcam-studio/</code> (fast decrypting, no setup).</li>
+          <li>Tap <b>Share</b> (square with arrow) → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+          <li>Open it once while online. After that it also works with no connection (the models download in the background; the line above shows when they are ready).</li>
+        </ol>
+        <p class="fine">Your clips and keys never leave the device; the installed app only stores the app files and models, never your footage. To remove it, delete the icon.</p>
+      </div>
+      <div class="modal-foot"><button class="btn primary" data-close>Close</button></div>
+    </div>
+  </div>
   <div class="modal" id="unlockModal" hidden>
     <div class="modal-card">
       <div class="modal-head"><h2>Unlock encrypted clips</h2><button class="btn icon" data-close title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -236,13 +328,39 @@
         <p>Some clips are encrypted by your Tesla. Sign in with your Tesla account to unlock them. Only each clip's key request (VIN, key id, wrapped key) is sent to Tesla. <b>The video never leaves this computer</b>, and decryption happens here.</p>
         <button class="btn tesla big wide" id="btnUnlockGo"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Sign in with Tesla</span></button>
         <div class="notice" id="unlockNotice" hidden></div>
+        <div class="setup ios-unlock" id="iosUnlock" hidden>
+          <h3>iPhone &amp; iPad: unlock with a bookmark (no app or extension needed)</h3>
+          <p class="fine">Safari on iPhone can't run the Tesla connector userscript by itself. A bookmark can do the same job: it runs on the Tesla tab, fetches the keys there, and only the keys come back. Your Tesla sign-in token is never copied or sent anywhere.</p>
+          <ol>
+            <li><b>One time:</b> tap <i>Copy bookmarklet</i>. In Safari tap Share ▸ <i>Add Bookmark</i> (any page, name it <i>Dashcam Unlock</i>), open Bookmarks, touch and hold it ▸ <i>Edit</i>, replace the address with the copied code, tap Done.</li>
+            <li>Tap <i>Sign in with Tesla</i> above. Tesla opens in a new tab: sign in there.</li>
+            <li>On that Tesla tab, open Safari's Bookmarks (or type <i>Dashcam Unlock</i> in the address bar) and tap <i>Dashcam Unlock</i>. A panel appears at the bottom.</li>
+            <li>Tap <i>Copy keys</i> in the panel, switch back to this tab, and tap <i>Paste keys from clipboard</i> below. (If the panel says the keys were sent to Dashcam Studio, this tab may already have unlocked.)</li>
+          </ol>
+          <div class="btn-row"><button class="btn" id="btnCopyBookmarklet" type="button">Copy bookmarklet</button><button class="btn ghost" id="btnCopyUnlockRequest" type="button">Copy unlock request</button></div>
+          <textarea id="iosBookmarkText" rows="3" hidden readonly style="width:100%;font-family:ui-monospace,monospace;font-size:16px;margin-top:0.4rem"></textarea>
+          <button class="btn primary big wide" id="btnPasteKeysClip" type="button" style="margin-top:0.7rem">Paste keys from clipboard</button>
+          <div class="notice" id="iosNotice" hidden></div>
+          <details style="margin-top:0.6rem"><summary>Already signed in, or the panel says “no clip list”?</summary>
+            <p class="fine">Tesla's sign-in can drop the clip list from the address. Tap <i>Copy unlock request</i> here, go to the Tesla tab, tap <i>Dashcam Unlock</i>, then <i>Paste unlock request</i> in the panel. The unlock request only lists the clips' key ids, never your token.</p>
+          </details>
+          <details style="margin-top:0.4rem"><summary>Alternative: install the free “Userscripts” Safari extension</summary>
+            <ol>
+              <li>Install <i>Userscripts</i> (free) from the App Store and open it once. Tap <i>Set Userscripts Directory</i> and choose a folder in Files.</li>
+              <li>Settings ▸ Apps ▸ Safari ▸ Extensions ▸ <i>Userscripts</i>: turn it on and set <code>dashcam.tesla.com</code> to <i>Allow</i> (or All Websites).</li>
+              <li>Tap <i>Download connector</i> here and save the file into that same folder in Files.</li>
+              <li>Tap <i>Sign in with Tesla</i>. On the Tesla tab a blue “Dashcam Studio connector v1.4.4 active” badge should appear, and it fetches the keys by itself. If Safari says the tab was cut off from this one, tap <i>Copy keys</i> on that tab and then <i>Paste keys from clipboard</i> here.</li>
+            </ol>
+            <div class="btn-row"><button class="btn ghost" id="btnIosDownloadConnector" type="button">Download connector</button></div>
+          </details>
+        </div>
         <div class="setup" id="connectorSetup" hidden>
           <h3 id="connectorSetupTitle">One-time setup: install the Tesla connector</h3>
           <p>A tiny userscript lets the Tesla page hand the keys back to this window.</p>
           <ol>
             <li><b>Safari (Mac):</b> install the free <i>Userscripts</i> app (Mac App Store) and open it once. In Safari ▸ Settings ▸ Extensions tick <i>Userscripts</i>, then <i>Edit Websites…</i> ▸ set <code>dashcam.tesla.com</code> to <i>Allow</i>. The Userscripts icon should now appear in Safari's toolbar.</li>
-            <li><b>Safari, install the connector:</b> click <i>Download connector</i> below (it saves <code>Tesla-Grid-Player-Connector.user.js</code>), then move that file into the folder chosen in the Userscripts app (“Change save location”), or open it in Safari and use the Userscripts toolbar icon ▸ Install. Make sure it's switched on in the Userscripts list, then reload dashcam.tesla.com — a blue “connector v1.4.3 active” badge should appear at the bottom left.</li>
-            <li><b>Safari, still no badge?</b> In the Userscripts app delete older copies of “Tesla Grid Player Connector” (1.4.0 or earlier can't run on Tesla's page in Safari) and any empty “NewScript-…” script, keeping only v1.4.3+. Then turn on Safari ▸ Settings ▸ Advanced ▸ “Show features for web developers”, open the Tesla tab, choose Develop ▸ Show JavaScript Console, reload, and look for lines starting with <code>[DashcamStudio]</code>. A red “connector error” badge shows the message too.</li>
+            <li><b>Safari, install the connector:</b> click <i>Download connector</i> below (it saves <code>Tesla-Grid-Player-Connector.user.js</code>), then move that file into the folder chosen in the Userscripts app (“Change save location”), or open it in Safari and use the Userscripts toolbar icon ▸ Install. Make sure it's switched on in the Userscripts list, then reload dashcam.tesla.com — a blue “connector v1.4.4 active” badge should appear at the bottom left.</li>
+            <li><b>Safari, still no badge?</b> In the Userscripts app delete older copies of “Tesla Grid Player Connector” (1.4.0 or earlier can't run on Tesla's page in Safari) and any empty “NewScript-…” script, keeping only v1.4.4+. Then turn on Safari ▸ Settings ▸ Advanced ▸ “Show features for web developers”, open the Tesla tab, choose Develop ▸ Show JavaScript Console, reload, and look for lines starting with <code>[DashcamStudio]</code>. A red “connector error” badge shows the message too.</li>
             <li><b>Chrome / Edge:</b> install <i>Tampermonkey</i>; on Chrome 138+ turn on “Allow user scripts” in its Details page.</li>
             <li>Add the connector (it's also in the <code>connector/</code> folder), then try again.</li>
           </ol>
@@ -257,22 +375,70 @@
           <div class="btn-row"><button class="btn primary" id="btnInAppApply" type="button">Unlock with pasted keys / token</button></div>
           <div class="notice" id="inAppNotice" hidden></div>
         </div>
-        <details class="manual" open><summary>Manual console method (fallback) — Key fetch blocked (CORS)</summary>
-          <p>If the connector can't run, use this Tesla-origin helper instead. It runs on <code>dashcam.tesla.com</code> itself so there is no CORS problem.</p>
-          <ol class="howto">
-            <li>Click <strong>Copy key helper</strong> below.</li>
-            <li>Open <a href="https://dashcam.tesla.com/" target="_blank" rel="noopener">dashcam.tesla.com</a> in a new tab and sign in.</li>
-            <li>Open the browser console (Develop → Show JavaScript Console, or Option-Command-C) and paste the helper. Press Enter.</li>
-            <li>It will print (and try to copy) the keys JSON. Paste that JSON into the box below and click <strong>Apply keys</strong>.</li>
+        <details class="manual ux-manual" id="uxManual" data-dev="mac" open><summary>Manual console method (fallback)</summary>
+          <p class="ux-lead">No connector? You can still unlock your clips with a short helper script. It takes about a minute.</p>
+          <p class="ux-privacy"><span aria-hidden="true">🔒</span> Your Tesla sign-in token and the keys stay on this device and are never uploaded. Only Tesla's own server is contacted.</p>
+          <div class="ux-device">
+            <span class="ux-device-label">Steps for <b id="uxDeviceName">your Mac</b></span>
+            <button class="ux-link" id="uxDeviceToggle" type="button" aria-expanded="false" aria-controls="uxDevicePick">Show steps for another device</button>
+          </div>
+          <div class="ux-pick" id="uxDevicePick" role="group" aria-label="Choose a device" hidden>
+            <button class="btn small ghost" type="button" data-pick="mac" aria-pressed="false">Mac</button>
+            <button class="btn small ghost" type="button" data-pick="pc" aria-pressed="false">Windows / Linux PC</button>
+            <button class="btn small ghost" type="button" data-pick="phone" aria-pressed="false">iPhone / iPad</button>
+          </div>
+          <div class="ux-phone ux-only-phone" id="uxPhoneNote">
+            <p><b>iPhone and iPad have no developer console</b> (and neither do Android phones), so this method can't run on the phone itself.</p>
+            <ul>
+              <li id="uxPhoneBookmark">On an iPhone or iPad, use the <b>Dashcam Unlock bookmark</b> instead. It needs no console. <button class="ux-link" id="uxGoBookmark" type="button">Show the bookmark steps</button></li>
+              <li>Or use a Mac or a PC that has the same clips open, and unlock them there. Saved keys stay in the browser that unlocked the clips, so they don't move to your phone.</li>
+            </ul>
+            <div class="btn-row"><button class="btn small" id="uxShowMac" type="button">Show steps for a Mac or PC</button></div>
+          </div>
+          <ol class="ux-steps" id="uxSteps">
+            <li class="ux-card">
+              <div class="ux-card-body">
+                <h4>Copy the helper</h4>
+                <p><span id="uxNeed">The helper asks Tesla for the keys of your locked clips.</span></p>
+                <div class="btn-row"><button class="btn primary" id="btnCopyHelper" type="button">Copy key helper</button></div>
+                <p class="ux-note" id="uxCopyNote" role="status" aria-live="polite"></p>
+              </div>
+            </li>
+            <li class="ux-card">
+              <div class="ux-card-body">
+                <h4>Open Tesla and sign in</h4>
+                <p>It opens in a new tab. Sign in there as usual and leave that tab open.</p>
+                <div class="btn-row"><a class="btn" id="uxOpenTesla" href="https://dashcam.tesla.com/" target="_blank" rel="noopener">Open dashcam.tesla.com</a></div>
+              </div>
+            </li>
+            <li class="ux-card">
+              <div class="ux-card-body">
+                <h4>Open the console and paste</h4>
+                <p class="ux-only-mac">On the Tesla tab, open the console: in <b>Safari</b> choose <b>Develop ▸ Show JavaScript Console</b> (⌥⌘C); in <b>Chrome or Edge</b> press <b>⌥⌘J</b>. Paste the helper (<b>⌘V</b>) and press <b>Enter</b>.</p>
+                <p class="ux-only-mac ux-hint">No Develop menu in Safari? Open Safari ▸ Settings ▸ Advanced and tick <b>Show features for web developers</b>. You only do this once.</p>
+                <p class="ux-only-pc">On the Tesla tab, open the console: in <b>Chrome or Edge</b> press <b>Ctrl+Shift+J</b>; in <b>Firefox</b> press <b>Ctrl+Shift+K</b>. Paste the helper (<b>Ctrl+V</b>) and press <b>Enter</b>.</p>
+                <p class="ux-hint ux-only-pc ux-only-mac">If the browser says pasting is blocked, type <code>allow pasting</code>, press Enter, then paste the helper again.</p>
+              </div>
+            </li>
+            <li class="ux-card">
+              <div class="ux-card-body">
+                <h4><label for="pasteKeys">Paste the result here</label></h4>
+                <p>The helper prints the keys and copies them for you. Paste them below. They apply on their own.</p>
+                <textarea id="pasteKeys" class="ux-paste" rows="4" placeholder='{"results":[{"id":"…","key":"base64…"}]}' aria-describedby="uxResult" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+                <div class="btn-row"><button class="btn" id="btnApplyKeys" type="button">Apply keys</button></div>
+                <div class="notice ux-result" id="uxResult" role="status" aria-live="polite" hidden></div>
+                <ul class="ux-still" id="uxStill" hidden></ul>
+              </div>
+            </li>
           </ol>
-          <label class="block" style="font-size:0.78rem;color:var(--muted,#8b95a8);margin:0.6rem 0 0.25rem">Pending key requests (for reference)</label>
-          <textarea id="pendingItemsJson" rows="3" readonly style="width:100%;font-family:ui-monospace,monospace;font-size:0.75rem"></textarea>
-          <div class="btn-row"><button class="btn ghost" id="btnCopyHelper">Copy key helper</button></div>
-          <label class="block" style="font-size:0.78rem;color:var(--muted,#8b95a8);margin:0.6rem 0 0.25rem">Paste keys JSON</label>
-          <textarea id="pasteKeys" rows="4" placeholder='{"results":[{"id":"…","key":"base64…"}]}' style="width:100%;font-family:ui-monospace,monospace;font-size:0.75rem"></textarea>
-          <div class="btn-row"><button class="btn" id="btnApplyKeys">Apply keys</button></div>
+          <details class="ux-adv" id="uxAdvanced"><summary>Advanced</summary>
+            <p><b>Why a helper?</b> Browsers stop one website from asking another for secrets (CORS), so this page can't ask Tesla for keys directly. The helper runs on dashcam.tesla.com itself, where that is allowed.</p>
+            <p><b>If the helper asks for a token:</b> it couldn't find your sign-in on the page. Paste the Bearer token from DevTools ▸ Network (the <code>Authorization</code> header of a request to <code>/api/1/decrypt/batch</code>).</p>
+            <label class="block" for="pendingItemsJson" style="font-size:0.78rem;color:var(--muted,#8b95a8);margin:0.6rem 0 0.25rem">Pending key requests (for reference)</label>
+            <textarea id="pendingItemsJson" rows="3" readonly style="width:100%;font-family:ui-monospace,monospace;font-size:0.75rem"></textarea>
+            <p class="fine">Tesla's key service is undocumented. This flow is untested against real encrypted clips — if it fails, plain (unencrypted) clips still work without signing in.</p>
+          </details>
         </details>
-        <p class="fine">Tesla's key service is undocumented. This flow is untested against real encrypted clips — if it fails, plain (unencrypted) clips still work without signing in.</p>
       </div>
     </div>
   </div>
@@ -282,37 +448,86 @@
   <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
 
   <!-- vendor (MIT) -->
-  <script src="vendor/mp4-muxer.js"></script>
-  <script src="vendor/webm-muxer.js"></script>
-  <script src="vendor/ort.wasm.min.js"></script>
-  <script src="vendor/ocr-pack.js"></script>
+  <!-- Cameras picker: a top-level layer on <body> (never inside the camera bar, whose backdrop-filter would make
+       position:fixed relative to the bar); js/focus.js places it next to the Cameras button. -->
+  <div class="cam-menu" id="camMenu" hidden></div>
+  <script src="vendor/mp4-muxer.js?v=ui-glass-15"></script>
+  <script src="vendor/webm-muxer.js?v=ui-glass-15"></script>
+  <script src="vendor/ort.wasm.min.js?v=ui-glass-15"></script>
+  <script src="vendor/ocr-pack.js?v=ui-glass-15"></script>
   <!-- app (classic scripts: they work when opened from file://) -->
-  <script src="js/core.js"></script>
-  <script src="js/mp4.js"></script>
-  <script src="js/sei.js"></script>
-  <script src="js/crypto.js"></script>
-  <script src="js/teslacam.js"></script>
-  <script src="js/telemetry.js"></script>
-  <script src="js/batching.js"></script>
-  <script src="js/library.js"></script>
-  <script src="js/player.js"></script>
-  <script src="js/draw.js"></script>
-  <script src="js/hud.js"></script>
-  <script src="js/map.js"></script>
-  <script src="js/compositor.js"></script>
-  <script src="js/overlays.js"></script>
-  <script src="js/focus.js"></script>
-  <script src="js/export.js"></script>
-  <script src="js/search.js"></script>
-  <script src="js/redact.js"></script>
-  <script src="js/connector-src.js"></script>
-  <script src="js/tesla-auth.js"></script>
-  <script src="js/key-import.js"></script>
-  <script src="js/key-store.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/lib-index.js"></script>
-  <script src="js/lib-index-ui.js"></script>
-  <script src="js/auto.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/core.js?v=ui-glass-15"></script>
+  <script src="js/i18n.js?v=ui-glass-15"></script>
+  <script src="js/glass.js?v=ui-glass-15"></script>
+  <script src="js/refract.js?v=ui-glass-15"></script>
+  <script src="js/glass-tune.js?v=ui-glass-15"></script>
+  <script src="js/mp4.js?v=ui-glass-15"></script>
+  <script src="js/sei.js?v=ui-glass-15"></script>
+  <script src="js/crypto.js?v=ui-glass-15"></script>
+  <script src="js/teslacam.js?v=ui-glass-15"></script>
+  <script src="js/telemetry.js?v=ui-glass-15"></script>
+  <script src="js/batching.js?v=ui-glass-15"></script>
+  <script src="js/library.js?v=ui-glass-15"></script>
+  <script src="js/player.js?v=ui-glass-15"></script>
+  <script src="js/layout.js?v=ui-glass-15"></script>
+  <script src="js/handoff.js?v=ui-glass-15"></script>
+  <script src="js/reid.js?v=ui-glass-15"></script>
+  <script src="js/people.js?v=ui-glass-15"></script>
+  <script src="js/car-view.js?v=ui-glass-15"></script>
+  <script src="js/draw.js?v=ui-glass-15"></script>
+  <script src="js/hud.js?v=ui-glass-15"></script>
+  <script src="js/map.js?v=ui-glass-15"></script>
+  <script src="js/compositor.js?v=ui-glass-15"></script>
+  <script src="js/overlays.js?v=ui-glass-15"></script>
+  <script src="js/focus.js?v=ui-glass-15"></script>
+  <script src="js/autohide.js?v=ui-glass-15"></script>
+  <script src="js/export.js?v=ui-glass-15"></script>
+  <script src="js/search.js?v=ui-glass-15"></script>
+  <script src="js/redact.js?v=ui-glass-15"></script>
+  <script src="js/text-match.js?v=ui-glass-15"></script>
+  <script src="js/text-search.js?v=ui-glass-15"></script>
+  <script src="js/time-search.js?v=ui-glass-15"></script>
+  <script src="js/burn-boxes.js?v=ui-glass-15"></script>
+  <script src="js/worker-start.js?v=ui-glass-15"></script>
+  <script src="js/color-lock.js?v=ui-glass-15"></script>
+  <script src="js/motion.js?v=ui-glass-15"></script>
+  <script src="js/detect.js?v=ui-glass-15"></script>
+  <script src="js/model-picker.js?v=ui-glass-15"></script>
+  <script src="js/plate-text.js?v=ui-glass-15"></script>
+  <script src="js/plates.js?v=ui-glass-15"></script>
+  <script src="js/prewarm.js?v=ui-glass-15"></script>
+  <script src="js/vehicle-attrs.js?v=ui-glass-15"></script>
+  <script src="js/vehicle.js?v=ui-glass-15"></script>
+  <script src="js/cloud-boost.js?v=ui-glass-15"></script>
+  <script src="js/recog-settings.js?v=ui-glass-15"></script>
+  <script src="js/pano-toggle.js?v=ui-glass-15"></script>
+  <script src="js/multi-search.js?v=ui-glass-15"></script>
+  <script src="js/wb.js?v=ui-glass-15"></script>
+  <script src="js/wb-debug.js?v=ui-glass-15"></script>
+  <script src="js/det-debug.js?v=ui-glass-15"></script>
+  <script src="js/colour-constancy.js?v=ui-glass-15"></script>
+  <script src="js/search-ui.js?v=ui-glass-15"></script>
+  <script src="js/custom-redact.js?v=ui-glass-15"></script>
+  <script src="js/search-strip.js?v=ui-glass-15"></script>
+  <script src="js/mobile-bar.js?v=ui-glass-15"></script>
+  <script src="js/toggles.js?v=ui-glass-15"></script>
+  <script src="js/bubble.js?v=ui-glass-15"></script>
+  <script src="js/connector-src.js?v=ui-glass-15"></script>
+  <script src="js/ios-unlock-src.js?v=ui-glass-15"></script>
+  <script src="js/ios-unlock.js?v=ui-glass-15"></script>
+  <script src="js/tesla-auth.js?v=ui-glass-15"></script>
+  <script src="js/key-import.js?v=ui-glass-15"></script>
+  <script src="js/unlock-ux.js?v=ui-glass-15"></script>
+  <script src="js/key-store.js?v=ui-glass-15"></script>
+  <script src="js/ui.js?v=ui-glass-15"></script>
+  <script src="js/export-cams.js?v=ui-glass-15"></script>
+  <script src="js/lib-index.js?v=ui-glass-15"></script>
+  <script src="js/lib-index-ui.js?v=ui-glass-15"></script>
+  <script src="js/auto.js?v=ui-glass-15"></script>
+  <script src="js/settings-groups.js?v=ui-glass-15"></script>
+  <script src="js/debug.js?v=ui-glass-15"></script>
+  <script src="js/keyboard.js?v=ui-glass-15"></script>
+  <script src="js/app.js?v=ui-glass-15"></script>
+  <script src="js/pwa.js?v=ui-glass-15"></script>
 </body>
 </html>
